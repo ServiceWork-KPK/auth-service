@@ -29,6 +29,12 @@ public class AuthController {
 
     @PostMapping("/register")
     public ResponseEntity<String> register(@RequestBody RegisterRequest request) {
+        if (request.getEmail() == null || request.getEmail().isEmpty()) {
+            return ResponseEntity.badRequest().body("Ошибка: email не может быть пустым.");
+        }
+        if (request.getPassword() == null || request.getPassword().isEmpty()) {
+            return ResponseEntity.badRequest().body("Ошибка: пароль не может быть пустым.");
+        }
         if (userRepository.existsByEmail((request.getEmail()))) {
             return ResponseEntity.badRequest().body("Ошибка: пользователь с таким email уже существует.");
         }
