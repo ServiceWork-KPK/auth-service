@@ -11,7 +11,6 @@ import ru.kpk.authservice.service.TeacherApplicationService;
 
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @RestController
 public class TeacherApplicationController {

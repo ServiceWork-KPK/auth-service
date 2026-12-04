@@ -1,5 +1,6 @@
 package ru.kpk.authservice.service;
 
+import jakarta.transaction.Transactional;
 import org.springframework.stereotype.Service;
 import ru.kpk.authservice.dto.TeacherApplicationRequest;
 import ru.kpk.authservice.dto.TeacherApplicationResponse;
@@ -29,7 +30,18 @@ public class TeacherApplicationService {
 
     // Подача заявки пользователем
     public TeacherApplicationResponse createApplication(User user, TeacherApplicationRequest request) {
-        if (request.getWorks() == null || request.getWorks().isEmpty()) {
+        if (user.getRole().getCode() == RoleType.TEACHER) {
+            throw new RuntimeException("Вы уже являетесь преподавателем");
+        }
+
+        boolean hasPending = applicationRepository.findAllByUserId(user.getId()).stream()
+                .anyMatch(app -> app.getStatus() == ApplicationStatus.PENDING);
+        if (hasPending) {
+            throw new RuntimeException("У вас уже есть заявка на рассмотрении");
+        }
+
+        if (request.getWorks() == null || request.getWorks().isEmpty()
+                || request.getWorks().stream().allMatch(String::isBlank)) {
             throw new RuntimeException("Нужно приложить хотя бы одну работу");
         }
 
@@ -58,6 +70,7 @@ public class TeacherApplicationService {
     }
 
     // Одобрение заявки
+    @Transactional
     public TeacherApplicationResponse approve(UUID applicationId, User admin, String comment) {
         TeacherApplication app = applicationRepository.findById(applicationId)
                 .orElseThrow(() -> new RuntimeException("Заявка не найдена"));
@@ -66,18 +79,20 @@ public class TeacherApplicationService {
             throw new RuntimeException("Заявка уже рассмотрена");
         }
 
+        Role teacherRole = roleRepository.findByCode(RoleType.TEACHER)
+                .orElseGet(() -> roleRepository.save(
+                        new Role(RoleType.TEACHER, "Преподаватель", List.of("CREATE_COURSES"))));
+
+        // Меняем роль пользователя на TEACHER
+        User applicant = app.getUser();
+        applicant.setRole(teacherRole);
+        userRepository.save(applicant);
+
         app.setStatus(ApplicationStatus.APPROVED);
         app.setReviewerId(admin.getId());
         app.setDecisionAt(LocalDateTime.now());
         app.setComment(comment);
         applicationRepository.save(app);
-
-        // Меняем роль пользователя на TEACHER
-        User applicant = app.getUser();
-        Role teacherRole = roleRepository.findByCode(RoleType.TEACHER)
-                .orElseThrow(() -> new RuntimeException("Роль TEACHER не найдена"));
-        applicant.setRole(teacherRole);
-        userRepository.save(applicant);
 
         return toResponse(app);
     }
